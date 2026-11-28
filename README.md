@@ -49,6 +49,9 @@ afresh.
   value ([example](overrides.conf.example)).
 - **Keep an app's dark tile in the light theme**: `keep-dark.conf`, one `Icon=`
   name per line ([example](keep-dark.conf.example)).
+- **Centre an app's art on a tile** when it was clipped into the tile instead:
+  `force-glyph.conf`, one `Icon=` name per line
+  ([example](force-glyph.conf.example)).
 - **Other fallback themes** for icons MacTahoe lacks entirely (default: the
   first of breeze-plus, breeze, Papirus and Adwaita you have):
   `macos-like refresh -- --inherits-dark Papirus-Dark,hicolor` (or
