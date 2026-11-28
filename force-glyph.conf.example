@@ -1,0 +1,10 @@
+# Copy to ~/.config/macos-like/force-glyph.conf (or $XDG_CONFIG_HOME/macos-like/).
+#
+# Art that is nearly square and nearly opaque (a book, a crate) is taken for a
+# finished tile and becomes the squircle itself, corners cut off. Icons listed
+# here are centred on a tile instead, like any other logo. One icon name (the
+# app's Icon= value) per line; it applies to the tiles made from an app's own
+# art, not to MacTahoe's icons. Text after # is ignored.
+#
+# Example:
+#mhgu-save-editor

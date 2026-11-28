@@ -113,6 +113,11 @@ OVERRIDES_FILE="$CONFIG_HOME/macos-like/overrides.conf"
 # starts a comment.
 KEEP_DARK_FILE="$CONFIG_HOME/macos-like/keep-dark.conf"
 
+# Icons whose art is always centred on a tile, never made the tile itself, for
+# objects step 5 mistakes for full-bleed art or a disc badge: one icon name per
+# line; # starts a comment.
+FORCE_GLYPH_FILE="$CONFIG_HOME/macos-like/force-glyph.conf"
+
 FORCE=0
 DRYRUN=0
 REBUILD=0
@@ -173,7 +178,12 @@ for s in look prebuilt tiles; do
 done
 PREBUILT_ID=$({ echo "$MACTAHOE_COMMIT"; section look; section prebuilt; } \
                 | sha256sum | cut -c1-16)
-TILES_ID=$({ section look; section tiles; } | sha256sum | cut -c1-16)
+# force-glyph.conf's names count too: a name added or removed must not get its
+# old tile back
+TILES_ID=$({ section look; section tiles
+             [ ! -f "$FORCE_GLYPH_FILE" ] \
+               || sed 's/#.*//; s/[[:space:]]//g; /^$/d' "$FORCE_GLYPH_FILE" | sort -u
+           } | sha256sum | cut -c1-16)
 STAMP="$PREBUILT/STAMP"
 stamp_id() { [ -f "$STAMP" ] && sed -n 's/^inputs=//p' "$STAMP" || true; }
 
@@ -507,7 +517,8 @@ step_5() {
            "$DARK_TILE_RIM" "$LIGHT_TILE_TOP" "$LIGHT_TILE_BOT" \
            "$TILE_SHADOW_ALPHA" "$TILE_SHADOW_BLUR" "$TILE_SHADOW_DROP" \
            "$TILE_OUTLINE_ALPHA" "$KEEP_DARK_FILE" \
-           "$BRAND_TILE_HL_LIGHT" "$BRAND_TILE_HL_DARK" "$BRAND_TILE_RIM" <<'PYEOF'
+           "$BRAND_TILE_HL_LIGHT" "$BRAND_TILE_HL_DARK" "$BRAND_TILE_RIM" \
+           "$FORCE_GLYPH_FILE" <<'PYEOF'
 import sys, os, math, random, statistics, subprocess, tempfile, colorsys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from PIL import Image, ImageDraw, ImageFilter, ImageChops
@@ -534,17 +545,18 @@ GLYPH_DARK_L = 0.11                     # where a white glyph lands on a lighten
 SHADOW_A, SHADOW_BLUR, SHADOW_DROP = (int(v) for v in sys.argv[11:14])
 OUTLINE_A = int(sys.argv[14])
 
-def keep_dark(path):
-    """icon names listed in keep-dark.conf (missing file: none)."""
+def listed(path):
+    """icon names listed in keep-dark.conf or force-glyph.conf (missing file: none)."""
     try:
         with open(path, encoding='utf-8') as f:
             return {ln.split('#', 1)[0].strip() for ln in f} - {''}
     except OSError:
         return set()
 
-KEEP_DARK = keep_dark(sys.argv[15])
+KEEP_DARK = listed(sys.argv[15])
 BRAND_HL = {'light': float(sys.argv[16]), 'dark': float(sys.argv[17])}
 BRAND_RIM = float(sys.argv[18])
+FORCE_GLYPH = listed(sys.argv[19])
 
 SIZES = [16, 22, 24, 32, 48, 64, 96, 128, 256, 512]
 C = 512                               # canvas
@@ -1370,7 +1382,8 @@ def prepare(glyph, name):
     # 1. full-bleed square art (Steam covers, pre-rounded tiles) and
     # 2. solid disc/blob badges (circular logos with their own background):
     #    the artwork becomes the squircle instead of sitting on a tile.
-    if square and (cov >= 0.90 or (disc >= 0.98 and ring >= 0.98)):
+    #    force-glyph.conf opts an icon out of both.
+    if name not in FORCE_GLYPH and square and (cov >= 0.90 or (disc >= 0.98 and ring >= 0.98)):
         layer = Image.new('RGBA', (C, C), (0, 0, 0, 0))
         fitted = fit_to_squircle(glyph) if cov < 0.995 else None
         if fitted is not None:
