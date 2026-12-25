@@ -1,0 +1,17 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- rsvg-convert -w 384 -h 384 icon.svg -o src/main/res/drawable-nodpi/icon.png -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7.14 -7.14 114.28 114.28">
+  <defs>
+    <linearGradient id="tile" x2="0" y2="1"><stop stop-color="#424245"/><stop offset=".55" stop-color="#242427"/><stop offset="1" stop-color="#1c1c1e"/></linearGradient>
+    <linearGradient id="silver" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".5" stop-color="#d9dadd"/><stop offset="1" stop-color="#9d9fa5"/></linearGradient>
+    <linearGradient id="rim" x2="1" y2="1"><stop stop-color="#fff" stop-opacity=".6"/><stop offset=".3" stop-color="#fff" stop-opacity="0"/><stop offset=".7" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".45"/></linearGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="2.2"/></filter>
+  </defs>
+  <rect y="1.8" width="100" height="100" rx="23.2" opacity=".27" filter="url(#blur)"/>
+  <rect width="100" height="100" rx="23.2" fill="url(#tile)"/>
+  <g stroke-width="3" stroke-linejoin="round">
+    <path d="M22 74.5V28.5H34L50 52.5 66 28.5H78V74.5H66V47.5L50 71.5 34 47.5V74.5Z" stroke="#000" opacity=".35"/>
+    <path d="M22 73V27H34L50 51 66 27H78V73H66V46L50 70 34 46V73Z" fill="url(#silver)" stroke="url(#silver)"/>
+  </g>
+  <rect x=".6" y=".6" width="98.8" height="98.8" rx="22.6" fill="none" stroke="url(#rim)" stroke-width="1.2"/>
+</svg>

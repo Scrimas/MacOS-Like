@@ -57,6 +57,23 @@ afresh.
   `macos-like refresh -- --inherits-dark Papirus-Dark,hicolor` (or
   `--inherits-light`).
 
+## Android
+
+The app in `android/` gives your phone the same dark tiles. It draws them on the
+phone, from the apps you have, and adds new apps as you install them. It uses the
+phone's own home screen, so it only works on:
+
+- **Samsung**, through Samsung's Theme Park app
+- **OnePlus, OPPO and realme**, where new icons show up once you pick the pack again
+
+Get `macos-like.apk` from the
+[releases](https://github.com/Scrimas/MacOS-Like/releases), open it and follow its
+steps. It needs Android 13 or newer.
+
+To build it yourself you need the Android SDK (with `aapt2` on your PATH), a JDK,
+[uv](https://docs.astral.sh/uv/) and what `setup.sh` needs:
+`ANDROID_HOME=/path/to/sdk android/build.sh`.
+
 ## Credits and license
 
 Built on [MacTahoe](https://github.com/vinceliuice/MacTahoe-icon-theme) by

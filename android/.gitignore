@@ -1,0 +1,8 @@
+build/
+.gradle/
+*.apk
+# your own apps and their logos
+icons.txt
+originals/
+# what the setup video is made from: a recording of a real phone
+video/

@@ -12,7 +12,7 @@ cd "$(dirname "$0")" || exit 2
 WRAP=setup.sh
 rc=0
 
-shellcheck "$WRAP" install.sh lint.sh tools/update-mactahoe.sh || rc=1
+shellcheck "$WRAP" install.sh lint.sh tools/update-mactahoe.sh android/*.sh || rc=1
 ruff check --quiet matugen/recolor_folders.py screenshots/render.py || rc=1
 
 # Each heredoc is padded with blank lines up to where it starts, so ruff's line
