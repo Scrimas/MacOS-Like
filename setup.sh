@@ -1226,12 +1226,22 @@ def hls(c, l=None, dl=0.0, ds=0.0, dh=0.0):
     r = colorsys.hls_to_rgb((h + dh) % 1, min(1, max(0, ll)), min(1, max(0, s + ds)))
     return tuple(round(v * 255) for v in r)
 
+def warm(b):
+    """1 for a vivid orange or yellow, 0 for any other colour. Darkened at its
+    own hue such a colour turns brown or olive, so its ramp leans to yellow at
+    the top and, the less yellow it is, to red at the bottom instead."""
+    h, _, s = colorsys.rgb_to_hls(*(v / 255 for v in b))
+    return min(max(min((h * 360 - 10) / 10, (75 - h * 360) / 15, (s - .6) / .25), 0.0), 1.0)
+
 def brand_palette(b):
     """(ramp top, ramp bottom, ink, paper), the same in both themes: the brand
     as a ramp, a little lighter and cooler at the top, ink a deep brand shade,
     paper the light tile's white. Step 5d's brand_palette is the same: keep
     them equal."""
-    top, bot = hls(b, dl=.08, ds=.04, dh=-.012), hls(b, dl=-.10, dh=.012)
+    w = warm(b)
+    h = colorsys.rgb_to_hls(*(v / 255 for v in b))[0]
+    top = hls(b, dl=.08, ds=.04, dh=-.012 * (1 - w) + .3 * (50 / 360 - h) * w)
+    bot = hls(b, dl=-.10 + .07 * w, dh=.012 * (1 - w) - min(.032, .4 * (1 / 6 - h)) * w)
     ink, paper = hls(b, l=.16, ds=.1), LIGHT_TOP
     return top, bot, ink, paper
 
@@ -2563,9 +2573,19 @@ def hls(c, l=None, dl=0.0, ds=0.0, dh=0.0):
     r = colorsys.hls_to_rgb((h + dh) % 1, min(1, max(0, ll)), min(1, max(0, s + ds)))
     return tuple(round(v * 255) for v in r)
 
+def warm(b):
+    """1 for a vivid orange or yellow, 0 for any other colour. Darkened at its
+    own hue such a colour turns brown or olive, so its ramp leans to yellow at
+    the top and, the less yellow it is, to red at the bottom instead."""
+    h, _, s = colorsys.rgb_to_hls(*(v / 255 for v in b))
+    return min(max(min((h * 360 - 10) / 10, (75 - h * 360) / 15, (s - .6) / .25), 0.0), 1.0)
+
 def brand_palette(b):
     """(ramp top, ramp bottom, ink, paper): step 5's brand_palette, kept equal."""
-    top, bot = hls(b, dl=.08, ds=.04, dh=-.012), hls(b, dl=-.10, dh=.012)
+    w = warm(b)
+    h = colorsys.rgb_to_hls(*(v / 255 for v in b))[0]
+    top = hls(b, dl=.08, ds=.04, dh=-.012 * (1 - w) + .3 * (50 / 360 - h) * w)
+    bot = hls(b, dl=-.10 + .07 * w, dh=.012 * (1 - w) - min(.032, .4 * (1 / 6 - h)) * w)
     ink, paper = hls(b, l=.16, ds=.1), HI
     return top, bot, ink, paper
 
