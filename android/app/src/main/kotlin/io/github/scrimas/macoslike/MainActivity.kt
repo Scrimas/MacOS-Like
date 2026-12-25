@@ -55,6 +55,9 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         setContentView(R.layout.main)
+        findViewById<View>(R.id.updates).setOnClickListener {
+            startActivity(Intent(this, UpdateActivity::class.java))
+        }
         if (Phone.current == null) {
             findViewById<TextView>(R.id.intro).text =
                 "This phone's home screen doesn't take icon packs.\nSamsung, OnePlus, OPPO and realme phones do."
@@ -69,6 +72,12 @@ class MainActivity : Activity() {
         // The icons are drawn while the user goes through the permissions.
         // Android's question about the first pack would land on top of those.
         NewApps.checkNow(this, install = Pack.isInstalled(this))
+        UpdateCheck.schedule(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        findViewById<Button>(R.id.updates).text = Update.available(this)?.let { "● Version $it" } ?: "Updates"
     }
 
     override fun onWindowFocusChanged(focused: Boolean) {
@@ -89,7 +98,8 @@ class MainActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app))
             }
         )
-        if (phone == Phone.OPLUS) steps += Step("Let it tell you about new icons", "Only when an app gets one",
+        steps += Step("Let it notify you",
+            if (phone == Phone.OPLUS) "About new icons and new versions" else "When there is a new version",
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED, true) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         }

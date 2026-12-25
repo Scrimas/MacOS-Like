@@ -68,7 +68,8 @@ phone's own home screen, so it only works on:
 
 Get `macos-like.apk` from the
 [releases](https://github.com/Scrimas/MacOS-Like/releases), open it and follow its
-steps. It needs Android 13 or newer.
+steps. It needs Android 13 or newer. Once a day the app asks GitHub if there is a
+new version, and tells you when there is one.
 
 To build it yourself you need the Android SDK (with `aapt2` on your PATH), a JDK,
 [uv](https://docs.astral.sh/uv/) and what `setup.sh` needs:

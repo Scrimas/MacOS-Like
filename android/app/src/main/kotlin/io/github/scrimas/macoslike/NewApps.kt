@@ -80,6 +80,8 @@ class NewApps : JobService() {
 /** Those jobs don't survive a reboot; an update may bring other icons. */
 class Restart : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (Phone.current != null) NewApps.checkNow(context)
+        if (Phone.current == null) return
+        NewApps.checkNow(context, install = Pack.isInstalled(context))
+        UpdateCheck.schedule(context)
     }
 }

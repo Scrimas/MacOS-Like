@@ -13,6 +13,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.drawable.AdaptiveIconDrawable;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Looper;
 import java.io.FileOutputStream;
@@ -25,6 +26,12 @@ public class IconDump {
 
     static void draw(Drawable d, Bitmap onto, int bleed) {
         if (d == null) return;
+        if (d instanceof BitmapDrawable) {
+            // Android enlarges a small icon as it loads it, but not in an app: done
+            // here, or the app's tiles would differ from build.sh's
+            d = new BitmapDrawable(null, Bitmap.createScaledBitmap(((BitmapDrawable) d).getBitmap(),
+                    d.getIntrinsicWidth(), d.getIntrinsicHeight(), true));
+        }
         d.setBounds(-bleed, -bleed, SIZE + bleed, SIZE + bleed);
         d.draw(new Canvas(onto));
     }

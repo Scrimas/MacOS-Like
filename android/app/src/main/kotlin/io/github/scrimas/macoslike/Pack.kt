@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.scrimas.macoslike
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -146,23 +143,32 @@ object Pack {
         Regex("""ComponentInfo\{([^/]+)/""").findAll(filter).map { it.groupValues[1] }.toSet()
 
     private fun draw(context: Context, app: ComponentName, icons: File): Boolean = try {
+        val file = "${app.packageName}.png"
+        if (file in context.assets.list("theme")!!) {
+            context.assets.open("theme/$file").use { from -> File(icons, file).outputStream().use { from.copyTo(it) } }
+        } else {
+            drawTile(context, app, icons)
+        }
+        true
+    } catch (e: Exception) {
+        Log.e(TAG, "drawing ${app.packageName}", e)
+        false
+    }
+
+    private fun drawTile(context: Context, app: ComponentName, icons: File) {
         val art = File(context.cacheDir, "art").apply { deleteRecursively(); mkdirs() }
         IconDump.dump(context.packageManager, app.flattenToString(), art.path)
         if (!Python.isStarted()) Python.start(AndroidPlatform(context))
         val tiles = Python.getInstance().getModule("tiles")
         tiles.put("OUT", icons.path)
         val mode = when (app.packageName) {
-            // its white page would pass for a drawing, and get a dark tile around it
-            "com.samsung.android.calendar" -> "dark"
-            // the middle of its pin is a hole, not a white dot
-            "com.google.android.apps.maps" -> "holes"
+            // a white page that tiles.py takes for a drawing
+            "easy.sudoku.puzzle.solver.free" -> "page"
+            // the middle of the pin and of the letters is a hole, not white art
+            "com.google.android.apps.maps", "fr.smoney.android.izly.REC" -> "holes"
             else -> ""
         }
         tiles.callAttr("make", "${app.packageName}\t$art/${app.packageName}\t$mode")
-        true
-    } catch (e: Exception) {
-        Log.e(TAG, "drawing ${app.packageName}", e)
-        false
     }
 
     private fun sign(context: Context, unsigned: File): File {
@@ -185,28 +191,37 @@ object Pack {
     }
 
     private fun install(context: Context, apk: File, drawn: List<String>) {
-        val installer = context.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-            setAppPackageName(NAME)
-            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-        }
-        val result = Intent(context, Installed::class.java).putExtra(Installed.DRAWN, drawn.toTypedArray())
-        installer.openSession(installer.createSession(params)).use { session ->
-            session.openWrite("pack", 0, apk.length()).use { out ->
-                apk.inputStream().use { it.copyTo(out) }
-                session.fsync(out)
-            }
-            answered.drainPermits()
-            session.commit(
-                PendingIntent.getBroadcast(
-                    context, 0, result, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                ).intentSender
-            )
-        }
+        answered.drainPermits()
+        installApk(context, NAME, apk, Intent(context, Installed::class.java).putExtra(Installed.DRAWN, drawn.toTypedArray()))
         // not for ever: the user can leave Android's question open
         answered.tryAcquire(5, TimeUnit.MINUTES)
     }
 }
+
+/** Installs [apk] as [name], without a question if Android allows it, and tells [result] how it went. */
+fun installApk(context: Context, name: String, apk: File, result: Intent) {
+    val installer = context.packageManager.packageInstaller
+    val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+        setAppPackageName(name)
+        setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+    }
+    installer.openSession(installer.createSession(params)).use { session ->
+        session.openWrite("apk", 0, apk.length()).use { out ->
+            apk.inputStream().use { it.copyTo(out) }
+            session.fsync(out)
+        }
+        session.commit(
+            PendingIntent.getBroadcast(
+                context, 0, result, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            ).intentSender
+        )
+    }
+}
+
+/** Opens Android's question about an installation. */
+fun askToInstall(context: Context, status: Intent) = context.startActivity(
+    status.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+)
 
 /** Told how the pack's installation went. */
 class Installed : BroadcastReceiver() {
@@ -216,10 +231,7 @@ class Installed : BroadcastReceiver() {
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 Status.working("Android asks you to confirm the icon pack")
-                context.startActivity(
-                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
+                askToInstall(context, intent)
             }
             PackageInstaller.STATUS_SUCCESS -> {
                 val drawn = intent.getStringArrayExtra(DRAWN)!!
@@ -247,23 +259,8 @@ class Installed : BroadcastReceiver() {
     /** The other phones keep the icons they have until the pack is picked again. */
     private fun askUser(context: Context, count: Int) {
         toPick(context, true)
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(DRAWN, "New icons", NotificationManager.IMPORTANCE_DEFAULT)
-        )
-        manager.notify(
-            1, Notification.Builder(context, DRAWN)
-                .setSmallIcon(R.drawable.done)
-                .setContentTitle(if (count == 1) "1 new icon is ready" else "$count new icons are ready")
-                .setContentText("Tap to apply")
-                .setContentIntent(
-                    PendingIntent.getActivity(
-                        context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
-                    )
-                )
-                .setAutoCancel(true)
-                .build()
-        )
+        val title = if (count == 1) "1 new icon is ready" else "$count new icons are ready"
+        notify(context, 1, "New icons", title, "Tap to apply", MainActivity::class.java)
     }
 
     companion object {

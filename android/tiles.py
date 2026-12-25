@@ -2,7 +2,7 @@
 # The pack's icons. build.sh runs this in place of the main part of setup.sh's
 # step_5, after its constants and functions (C, MASK, BASE, brand_palette(),
 # prepare(), ...), so the tiles are the desktop theme's. Each worklist line is
-# "drawable<TAB>source[<TAB>as-is|holes|dark]", the source a theme SVG or originals/PACKAGE.
+# "drawable<TAB>source[<TAB>holes|page]", the source a theme SVG or originals/PACKAGE.
 import numpy as np
 
 PX = 384
@@ -46,7 +46,7 @@ def ink(fg):
     """black and dark grey pixels"""
     return (fg[..., 3] >= 200) & (np.ptp(fg[..., :3], axis=-1) <= 16) & (fg[..., :3].max(-1) < 90)
 
-def cut_out(fg, bg, inside=False, reach=3):
+def cut_out(fg, bg, inside=False, reach=3, tol=BG_TOL):
     """fg without what could not be seen on bg: areas of bg's colour that reach
     the outside (the white square around Google Maps' pin). Their anti-aliased
     border is unmixed from bg, or it stays behind as a halo. Enclosed areas may
@@ -55,7 +55,7 @@ def cut_out(fg, bg, inside=False, reach=3):
     f, b = fg[..., :3], bg[..., :3]
     off = np.abs(f - b).max(-1)
     clear = fg[..., 3] < 30
-    same = clear | (off <= BG_TOL)
+    same = clear | (off <= tol)
     out = flood(clear | (same & (grow(~IN_CANVAS, 1) | inside)), same)
     # specks of image compression inside such an area
     near = np.asarray(Image.fromarray((out * 255).astype('uint8')).filter(
@@ -72,6 +72,12 @@ def cut_out(fg, bg, inside=False, reach=3):
             better = o > far
             far = np.where(better, o, far)
             art[better] = shifted(f, dx, dy)[better]
+    # a border without strong art is no border: the cut ran into art of bg's colour,
+    # or, on white, into a soft shadow, which goes too
+    border = grow(cut, 1) & ~out & IN_MASK
+    if border.any() and (far[border] < tol + 30).mean() > 0.3:
+        on_white = tol == BG_TOL and np.median(b[IN_MASK]) > 230
+        return cut_out(fg, bg, inside, reach, 2 * tol) if on_white else fg
     d = art - b
     al = np.clip(((f - b) * d).sum(-1) / np.maximum((d * d).sum(-1), 1), 0.02, 1)
     edge = grow(cut, reach) & ~out
@@ -123,48 +129,75 @@ def night(im):
     grey = np.clip((40 - np.ptp(rgb, axis=-1)) / 24, 0, 1)[..., None]
     paper = np.clip((rgb @ np.array([.299, .587, .114]) - 40) / 195, 0, 1)[..., None]
     white = rgb.min(-1, keepdims=True) / 255      # the paper in a colour's soft edge
+    # an evenly pale colour has no paper in it (the wood of Sudoku's pencil)
+    pale = white[..., 0] > .4
+    even = np.abs(rgb - shifted(rgb, 2, 2)).max(-1) + np.abs(rgb - shifted(rgb, -2, 2)).max(-1) < 12
+    white[pale & grow(pale & even & (grey[..., 0] == 0), 4)] = 0
     res = im.copy()
     res[..., :3] = grey * (tile * paper + 255 * (1 - paper)) \
-        + (1 - grey) * (rgb - 255 * white + tile * white)
+        + (1 - grey) * np.clip(raised(im)[..., :3] - 255 * white + tile * white, 0, 255)
     return res
 
 IN_CANVAS = np.zeros((C, C), bool)
 IN_CANVAS[BOX[1]:BOX[3], BOX[0]:BOX[2]] = True
+FRAME = IN_CANVAS & grow(~IN_CANVAS, 6)
 GRAPHITE = luminance(np.array(TILE_ROW['dark'], float))[:, None]
+
+def is_page(im):
+    """mostly white, with art up to the edge (a calendar, a speedometer)"""
+    white = (np.ptp(im[..., :3], axis=-1) <= 24) & (im[..., :3].min(-1) > 215)
+    return white[IN_MASK].mean() > .5 and .5 < white[FRAME].mean() < .9
+
+def readable(art):
+    """art with the parts made light that are too dark for graphite and touch
+    nothing lighter (a compass' letters, not the outline of its rose)"""
+    solid = art[..., 3] > 60
+    light = solid & ((luminance(art[..., :3]) + .05) / (GRAPHITE.mean() + .05) >= MIN_CONTRAST)
+    lone = solid & ~flood(light, solid)
+    if not lone.any():
+        return art
+    seen = lit(art) if ink(art)[lone].mean() > 0.5 else raised(art)
+    return np.where(grow(lone, 2)[..., None], seen, art)
 
 def layered(bg, fg, mode):
     """(tile without its edge, foreground, edge)"""
-    as_is, holes = mode == 'as-is', mode == 'holes'
+    holes = mode == 'holes'
     b, f = (np.asarray(on_canvas(im)).astype(float) for im in (bg, fg))
     seen = np.asarray(Image.alpha_composite(on_canvas(bg), on_canvas(fg))).astype(float)
-    frame = seen[IN_CANVAS & grow(~IN_CANVAS, 6)][:, :3]
+    frame = seen[FRAME][:, :3]
     paper = np.median(frame, axis=0)
-    if not as_is and np.ptp(paper) <= 16 and np.abs(b[IN_MASK][:, :3] - paper).max() > 64 \
-            and (np.abs(frame - paper).max(-1) <= BG_TOL).mean() > 0.98:
+    plain = (np.abs(frame - paper).max(-1) <= BG_TOL).mean() > 0.98
+    covered = f[IN_MASK][:, 3].min() > 200  # what is behind it says nothing
+    if plain and (covered or np.ptp(paper) <= 16 and np.abs(b[IN_MASK][:, :3] - paper).max() > 64):
         # plain white or black that is not a layer of its own (Affluences has
         # its art on the background, Proton Authenticator white behind the art)
         f, b[IN_CANVAS, :3] = seen, paper
-    if mode == 'dark':
-        if f[IN_MASK][:, 3].min() > 200:   # the page is drawn on the art's layer
-            b, f = night(seen), np.zeros_like(f)
-        else:
-            b[..., :3] = np.array(TILE_ROW['dark'], float)[:, None]
+    elif is_page(seen):
+        b, f = night(seen), np.zeros_like(f)
+    elif covered:
+        b, f = seen, np.zeros_like(f)      # a picture
     whole = f
-    if mode not in ('as-is', 'dark'):
-        f = cut_out(whole, b, holes)
+    f = cut_out(whole, b, holes)
     seen = b[IN_MASK][:, :3]
     lo, hi = np.percentile(seen, 1, axis=0), np.percentile(seen, 99, axis=0)
     mid = tuple(int(v) for v in np.median(seen, axis=0))
     rows, rim = None, RIM_BRAND            # a gradient or a picture: kept
-    if np.percentile(np.ptp(seen, axis=-1), 99) <= 16 and (hi - lo).max() <= 64:
-        light = as_is
-        if luma(mid) > 0.5 and not as_is:
+    pale = luma(mid) > 0.85 and 16 < np.ptp(mid) <= 52 and (hi - lo).max() <= 10    # cream
+    if pale or np.percentile(np.ptp(seen, axis=-1), 99) <= 16 and (hi - lo).max() <= 64:
+        light = False
+        if luma(mid) > 0.5:
             edge, art = outline(f), f
             if ink(f)[edge].mean() > 0.1:
                 # holes in black ink would vanish once the ink is white
-                art = lit(cut_out(whole, b, holes | grow(ink(whole), 4)))
+                near_ink = grow(ink(whole), 4)
+                art = cut_out(whole, b, holes | near_ink)
+                if (hi - lo).max() > 10:       # they are white, not of the backdrop's shade
+                    art = cut_out(art, np.full_like(b, 255), near_ink)
+                art = lit(art)
             ratio = (luminance(art[..., :3]) + .05) / (GRAPHITE + .05)
-            if (ratio[edge] < MIN_CONTRAST).mean() <= 0.3:
+            if pale:
+                f = readable(f)
+            elif (ratio[edge] < MIN_CONTRAST).mean() <= 0.3:
                 f = art
             elif (hi - lo).max() <= 10:
                 f = raised(art)
@@ -197,7 +230,14 @@ def icon(name, src, mode):
     else:
         whole = Image.open(src + '.png').convert('RGBA')
         corner = whole.getpixel((8, 8))
-        if corner[3] == 255 and max(corner[:3]) - min(corner[:3]) > 16:
+        if mode == 'page':
+            # a page with round corners, a frame and a shadow (Sudoku): past those
+            page = whole.crop(whole.getchannel('A').point(lambda a: 255 * (a > 200)).getbbox())
+            page = overscan(page, 1.04)
+            whole = Image.new('RGBA', page.size, (255, 255, 255, 255))
+            whole.alpha_composite(page)
+            corner = whole.getpixel((8, 8))
+        if mode == 'page' or corner[3] == 255 and max(corner[:3]) - min(corner[:3]) > 16:
             flat = Image.new('RGBA', whole.size, corner)
             tile, art, rim = layered(flat, whole, mode)
             im = Image.alpha_composite(Image.alpha_composite(tile, art), rim)
@@ -208,7 +248,10 @@ def icon(name, src, mode):
                 art = np.asarray(on_canvas(whole)).astype(float)
                 art = cut_out(art, np.full_like(art, 255), True, 9)
                 whole = Image.fromarray(art.round().astype('uint8'), 'RGBA')
-            im = compose(prepare(whole, name), 'light' if mode == 'as-is' else 'dark')
+            light, dark, art = prepare(whole, name)
+            if art:
+                art = Image.fromarray(readable(np.asarray(art).astype(float)).round().astype('uint8'), 'RGBA')
+            im = compose((light, dark, art), 'dark')
     im.putalpha(ImageChops.multiply(im.getchannel('A'), MASK))
     return im
 

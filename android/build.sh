@@ -10,11 +10,9 @@
 # Each line of the list is "package/activity [icon-name]", the activity as `adb
 # shell cmd package query-activities --brief` prints it. With an icon name the
 # app gets that icon of the installed MacOS-Like-Dark theme; without one, its own
-# artwork (originals/, from pull-icons.sh) on a MacOS-Like tile. "@as-is" as the
-# name keeps that artwork's own light background, where the dark tile spoils it;
-# "@holes" lets the tile show through its enclosed white areas too; "@dark"
-# puts artwork on the dark tile with its colours untouched, or turns the white page
-# it brings dark (a calendar).
+# artwork (originals/, from pull-icons.sh) on a MacOS-Like tile. "@holes" as the
+# name lets the tile show through its enclosed white areas too; "@page" turns
+# artwork dark that is a white page (Sudoku).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -24,7 +22,7 @@ LIST=${1:-/dev/null}
 APK=macos-like${1:+-private}.apk
 
 rm -rf build
-mkdir -p build/res/{drawable-nodpi,values} build/assets build/app/{assets,python}
+mkdir -p build/res/{drawable-nodpi,values} build/assets build/app/{assets/theme,python}
 
 WORK=() NAMES=
 {
@@ -51,6 +49,11 @@ WORK=() NAMES=
 # those phones only draw what this lists
 echo "<resources><string-array name=\"icon_pack\">$NAMES</string-array></resources>" > build/res/values/icon_pack.xml
 
+# These get the theme's icon, by package: which activity starts Telegram is up to its user
+for app in org.telegram.messenger=telegram com.discord=discord md.obsidian=obsidian; do
+    WORK+=("${app%=*}"$'\t'"../prebuilt/Dark/apps/scalable/${app#*=}.svg"$'\t')
+done
+
 # The tiles are drawn by setup.sh's own code: step_5 with tiles.py in place of
 # its main part, which starts at make().
 eval "$(sed -n '/^# >>> look$/,/^# <<< look$/p; /^# >>> tiles$/,/^# <<< tiles$/p' ../setup.sh)"
@@ -64,8 +67,8 @@ python3() {
 }
 # shellcheck disable=SC2034  # step_5 reads them
 OUT_LIGHT='' OUT_DARK='' KEEP_DARK_FILE=/dev/null FORCE_GLYPH_FILE=/dev/null
-[ "${#WORK[@]}" -gt 0 ] || WORK=('')   # it does nothing without any, and the app needs the code
 step_5
+mv build/res/drawable-nodpi/*.*.png build/app/assets/theme/   # named after a package, not a drawable
 
 cp app/src/main/res/drawable-nodpi/icon.png build/res/drawable-nodpi/
 aapt2 compile --dir build/res -o build/res.zip
