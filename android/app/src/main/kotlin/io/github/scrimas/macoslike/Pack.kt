@@ -151,8 +151,13 @@ object Pack {
         if (!Python.isStarted()) Python.start(AndroidPlatform(context))
         val tiles = Python.getInstance().getModule("tiles")
         tiles.put("OUT", icons.path)
-        // its white page would pass for a drawing, and get a dark tile around it
-        val mode = if (app.packageName == "com.samsung.android.calendar") "dark" else ""
+        val mode = when (app.packageName) {
+            // its white page would pass for a drawing, and get a dark tile around it
+            "com.samsung.android.calendar" -> "dark"
+            // the middle of its pin is a hole, not a white dot
+            "com.google.android.apps.maps" -> "holes"
+            else -> ""
+        }
         tiles.callAttr("make", "${app.packageName}\t$art/${app.packageName}\t$mode")
         true
     } catch (e: Exception) {
